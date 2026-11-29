@@ -2,7 +2,7 @@
 import { AppModule } from '../app.module';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
+import * as argon2 from 'argon2';
 
 import { Especie } from '../schemas/entities/especie.entity';
 import { Usuario } from '../schemas/entities/usuario.entity';
@@ -17,13 +17,19 @@ async function runSeeder() {
   const especieRepo = app.get<Repository<Especie>>(getRepositoryToken(Especie));
   const usuarioRepo = app.get<Repository<Usuario>>(getRepositoryToken(Usuario));
   const plantaRepo = app.get<Repository<Planta>>(getRepositoryToken(Planta));
-  const riegoRepo = app.get<Repository<RegistroRiego>>(getRepositoryToken(RegistroRiego));
-  const refreshRepo = app.get<Repository<RefreshToken>>(getRepositoryToken(RefreshToken));
-  const resetRepo = app.get<Repository<PasswordResetToken>>(getRepositoryToken(PasswordResetToken));
+  const riegoRepo = app.get<Repository<RegistroRiego>>(
+    getRepositoryToken(RegistroRiego),
+  );
+  const refreshRepo = app.get<Repository<RefreshToken>>(
+    getRepositoryToken(RefreshToken),
+  );
+  const resetRepo = app.get<Repository<PasswordResetToken>>(
+    getRepositoryToken(PasswordResetToken),
+  );
 
   console.log('Ejecutando Seeder...');
 
-  // 1. Limpiar datos previos respetando integridad referencial
+  // Limpia
   await resetRepo.clear();
   await refreshRepo.clear();
   await riegoRepo.clear();
@@ -31,11 +37,20 @@ async function runSeeder() {
   await especieRepo.clear();
   await usuarioRepo.clear();
 
-  // 2. Generar hashes seguros (mínimo 12 caracteres)
-  const adminPasswordHash = await bcrypt.hash('AdminRiego2026!', 10);
-  const userPasswordHash = await bcrypt.hash('UsuarioRiego2026!', 10);
+  // Genera hashes
+  const adminPlainPassword =
+    process.env.SEED_ADMIN_PASSWORD || 'AdminRiego2026!';
+  const userPlainPassword =
+    process.env.SEED_USER_PASSWORD || 'UsuarioRiego2026!';
 
-  // 3. Crear Usuarios
+  const adminPasswordHash = await argon2.hash(adminPlainPassword, {
+    type: argon2.argon2id,
+  });
+  const userPasswordHash = await argon2.hash(userPlainPassword, {
+    type: argon2.argon2id,
+  });
+
+  // Crear Usuarios
   const usuario1 = await usuarioRepo.save({
     nombre: 'Maria Paz',
     email: 'maria@example.com',
@@ -54,7 +69,7 @@ async function runSeeder() {
     token_version: 1,
   });
 
-  // 4. Crear Especies
+  // Crear Especies
   const especie1 = await especieRepo.save({
     nombre_comun: 'Monstera',
     nombre_cientifico: 'Monstera deliciosa',
@@ -69,7 +84,7 @@ async function runSeeder() {
     descripcion: 'Planta crasa muy resistente',
   });
 
-  // 5. Crear Plantas
+  // Crear Plantas
   const planta1 = await plantaRepo.save({
     apodo: 'Mi monstera',
     ubicacion: 'Living',
@@ -88,7 +103,7 @@ async function runSeeder() {
     usuario_id: usuario2.id,
   });
 
-  // 6. Crear Registros de Riego
+  // Crear Registros de Riego
   await riegoRepo.save({
     planta_id: planta1.id,
     cantidad_ml: 500,
@@ -101,8 +116,10 @@ async function runSeeder() {
     observaciones: 'Riego ligero de mantenimiento',
   });
 
-  console.log('Seeder ejecutado con exito.');
-  console.log('Credenciales iniciales -> Admin: maria@example.com / AdminRiego2026! | User: juan@example.com / UsuarioRiego2026!');
+  console.log('Seeder ejecutado con éxito.');
+  console.log(
+    `Usuarios iniciales creados -> Admin: ${usuario1.email} | User: ${usuario2.email} (contraseñas configuradas vía entorno)`,
+  );
   await app.close();
 }
 

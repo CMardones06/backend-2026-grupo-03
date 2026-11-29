@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,6 +17,7 @@ import {
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { EspeciesService } from '../services/especies.service';
 import {
@@ -27,6 +29,8 @@ import {
 } from '../dto/crear-especie.dto';
 import { PaginacionDto } from '../dto/paginacion.dto';
 import { RespuestaError } from '../http-error.filter';
+import { JwtAuthGuard } from '../security/jwt-auth.guard';
+import { RolesGuard, Roles } from '../security/roles.guard';
 
 @ApiTags('Especies')
 @Controller('especies')
@@ -34,8 +38,11 @@ export class EspeciesController {
   constructor(private readonly especiesService: EspeciesService) {}
 
   @Post()
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @ApiOperation({
-    summary: 'Crear una especie',
+    summary: 'Crear una especie (Solo Admin)',
     description:
       'Guarda una especie con nombre común, nombre científico y origen. La descripción es opcional.',
   })
@@ -44,6 +51,18 @@ export class EspeciesController {
     description: 'Especie creada.',
     type: EspecieRespuestaDto,
   })
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
+  )
   @RespuestaError(
     422,
     'Los datos enviados no cumplen las validaciones.',
@@ -57,7 +76,7 @@ export class EspeciesController {
 
   @Get()
   @ApiOperation({
-    summary: 'Listar especies',
+    summary: 'Listar especies (Público)',
     description:
       'Devuelve una página de especies con sus plantas asociadas. Por defecto utiliza page=1 y limit=10.',
   })
@@ -81,7 +100,7 @@ export class EspeciesController {
 
   @Get(':id')
   @ApiOperation({
-    summary: 'Buscar una especie por ID',
+    summary: 'Buscar una especie por ID (Público)',
     description: 'Devuelve una especie con sus plantas asociadas.',
   })
   @ApiParam({
@@ -111,10 +130,12 @@ export class EspeciesController {
   }
 
   @Put(':id')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @ApiOperation({
-    summary: 'Actualizar una especie',
-    description:
-      'Actualiza los campos enviados y conserva los que se omiten.',
+    summary: 'Actualizar una especie (Solo Admin)',
+    description: 'Actualiza los campos enviados y conserva los que se omiten.',
   })
   @ApiParam({
     name: 'id',
@@ -132,6 +153,18 @@ export class EspeciesController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,
@@ -154,8 +187,11 @@ export class EspeciesController {
   }
 
   @Delete(':id')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
   @ApiOperation({
-    summary: 'Eliminar una especie',
+    summary: 'Eliminar una especie (Solo Admin)',
     description:
       'Elimina la especie. Por las relaciones de la base, también elimina sus plantas y los riegos de esas plantas.',
   })
@@ -183,6 +219,18 @@ export class EspeciesController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,

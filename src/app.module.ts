@@ -1,5 +1,6 @@
 ﻿import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { JwtModule } from '@nestjs/jwt';
 
 import { Especie } from './schemas/entities/especie.entity';
 import { Planta } from './schemas/entities/planta.entity';
@@ -12,11 +13,13 @@ import { PlantasController } from './controllers/plantas.controller';
 import { EspeciesController } from './controllers/especies.controller';
 import { RiegosController } from './controllers/riegos.controller';
 import { UsuariosController } from './controllers/usuarios.controller';
+import { AuthController } from './controllers/auth.controller';
 
 import { PlantasService } from './services/plantas.service';
 import { EspeciesService } from './services/especies.service';
 import { RiegosService } from './services/riegos.service';
 import { UsuariosService } from './services/usuarios.service';
+import { AuthService } from './services/auth.service';
 
 import { EspecieRepository } from './repositories/especie.repository';
 import { PlantaRepository } from './repositories/planta.repository';
@@ -24,11 +27,18 @@ import { RegistroRiegoRepository } from './repositories/registro-riego.repositor
 import { UsuarioRepository } from './repositories/usuario.repository';
 import { RefreshTokenRepository } from './repositories/refresh-token.repository';
 import { PasswordResetTokenRepository } from './repositories/password-reset-token.repository';
+
+import { PasswordHasher } from './security/password.hasher';
+import { TokenService } from './security/token.service';
+import { JwtAuthGuard } from './security/jwt-auth.guard';
+import { RolesGuard } from './security/roles.guard';
+
 import { InitialSchema1793567794476 } from './migrations/1793567794476-InitialSchema';
 import { AddAuthAndTokens1793567800000 } from './migrations/1793567800000-AddAuthAndTokens';
 
 @Module({
   imports: [
+    JwtModule.register({}),
     TypeOrmModule.forRoot({
       type: 'sqlite',
       database: process.env.DB_DATABASE || 'database.sqlite',
@@ -54,12 +64,14 @@ import { AddAuthAndTokens1793567800000 } from './migrations/1793567800000-AddAut
     ]),
   ],
   controllers: [
+    AuthController,
     PlantasController,
     EspeciesController,
     RiegosController,
     UsuariosController,
   ],
   providers: [
+    AuthService,
     PlantasService,
     EspeciesService,
     RiegosService,
@@ -70,11 +82,18 @@ import { AddAuthAndTokens1793567800000 } from './migrations/1793567800000-AddAut
     UsuarioRepository,
     RefreshTokenRepository,
     PasswordResetTokenRepository,
+    PasswordHasher,
+    TokenService,
+    JwtAuthGuard,
+    RolesGuard,
   ],
   exports: [
     UsuarioRepository,
     RefreshTokenRepository,
     PasswordResetTokenRepository,
+    TokenService,
+    JwtAuthGuard,
+    RolesGuard,
   ],
 })
 export class AppModule {}

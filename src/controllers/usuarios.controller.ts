@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,6 +17,7 @@ import {
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { UsuariosService } from '../services/usuarios.service';
 import {
@@ -25,17 +27,22 @@ import {
   UsuariosPaginadosRespuestaDto,
 } from '../dto/crear-usuario.dto';
 import { ConsultarUsuariosDto } from '../dto/consultar-usuarios.dto';
-import {UsuarioRespuestaDto} from '../dto/usuario-respuesta.dto';
+import { UsuarioRespuestaDto } from '../dto/usuario-respuesta.dto';
 import { RespuestaError } from '../http-error.filter';
+import { JwtAuthGuard } from '../security/jwt-auth.guard';
+import { RolesGuard, Roles } from '../security/roles.guard';
 
 @ApiTags('Usuarios')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 @Controller('usuarios')
 export class UsuariosController {
   constructor(private readonly usuariosService: UsuariosService) {}
 
   @Post()
   @ApiOperation({
-    summary: 'Crear un usuario',
+    summary: 'Crear un usuario (Solo Admin)',
     description:
       'Guarda un usuario. El correo debe ser único. Si se omite activo, se utiliza true.',
   })
@@ -44,6 +51,18 @@ export class UsuariosController {
     description: 'Usuario creado.',
     type: UsuarioRespuestaDto,
   })
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
+  )
   @RespuestaError(
     409,
     'El correo ya está registrado.',
@@ -63,7 +82,7 @@ export class UsuariosController {
 
   @Get()
   @ApiOperation({
-    summary: 'Listar usuarios',
+    summary: 'Listar usuarios (Solo Admin)',
     description:
       'Permite combinar filtro por rol, ordenamiento y paginación. El total corresponde a los usuarios que cumplen el filtro.',
   })
@@ -71,6 +90,18 @@ export class UsuariosController {
     description: 'Usuarios y metadatos de paginación.',
     type: UsuariosPaginadosRespuestaDto,
   })
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
+  )
   @RespuestaError(
     422,
     'Los parámetros de consulta no cumplen las validaciones.',
@@ -84,7 +115,7 @@ export class UsuariosController {
 
   @Get(':id')
   @ApiOperation({
-    summary: 'Buscar un usuario por ID',
+    summary: 'Buscar un usuario por ID (Solo Admin)',
     description: 'Devuelve el usuario y sus plantas asociadas.',
   })
   @ApiParam({
@@ -104,6 +135,18 @@ export class UsuariosController {
     'Validation failed (numeric string is expected)',
   )
   @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
+  )
+  @RespuestaError(
     404,
     'El usuario no existe.',
     'USUARIO_NO_ENCONTRADO',
@@ -115,7 +158,7 @@ export class UsuariosController {
 
   @Put(':id')
   @ApiOperation({
-    summary: 'Actualizar un usuario',
+    summary: 'Actualizar un usuario (Solo Admin)',
     description:
       'Actualiza los campos enviados y conserva los omitidos. El correo no puede pertenecer a otro usuario.',
   })
@@ -135,6 +178,18 @@ export class UsuariosController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,
@@ -164,7 +219,7 @@ export class UsuariosController {
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Eliminar un usuario',
+    summary: 'Eliminar un usuario (Solo Admin)',
     description:
       'Elimina un usuario existente y devuelve un mensaje de confirmación.',
   })
@@ -192,6 +247,18 @@ export class UsuariosController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,

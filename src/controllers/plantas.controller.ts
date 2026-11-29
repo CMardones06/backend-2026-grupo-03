@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,6 +17,7 @@ import {
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { PlantasService } from '../services/plantas.service';
 import {
@@ -26,8 +28,12 @@ import {
 } from '../dto/crear-planta.dto';
 import { PaginacionDto } from '../dto/paginacion.dto';
 import { RespuestaError } from '../http-error.filter';
+import { JwtAuthGuard } from '../security/jwt-auth.guard';
+import { RolesGuard, Roles } from '../security/roles.guard';
 
 @ApiTags('Plantas')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('plantas')
 export class PlantasController {
   constructor(private readonly plantasService: PlantasService) {}
@@ -43,6 +49,12 @@ export class PlantasController {
     description: 'Planta creada con su especie y usuario asociados.',
     type: PlantaRespuestaDto,
   })
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
   @RespuestaError(
     404,
     'La especie o el usuario indicado no existe.',
@@ -70,6 +82,12 @@ export class PlantasController {
     description: 'Plantas y metadatos de paginación.',
     type: PlantasPaginadasRespuestaDto,
   })
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
   @RespuestaError(
     422,
     'Los parámetros de paginación no son válidos.',
@@ -107,6 +125,12 @@ export class PlantasController {
     'Validation failed (numeric string is expected)',
   )
   @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
     404,
     'La planta no existe.',
     'PLANTA_NO_ENCONTRADA',
@@ -140,6 +164,12 @@ export class PlantasController {
     'Validation failed (numeric string is expected)',
   )
   @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
     404,
     'La planta, la especie o el usuario indicado no existe.',
     'USUARIO_NO_ENCONTRADO',
@@ -160,8 +190,9 @@ export class PlantasController {
   }
 
   @Delete(':id')
+  @Roles('admin')
   @ApiOperation({
-    summary: 'Eliminar una planta',
+    summary: 'Eliminar una planta (Solo Admin)',
     description:
       'Elimina la planta y sus registros de riego asociados por la relación en cascada de la base.',
   })
@@ -189,6 +220,18 @@ export class PlantasController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,

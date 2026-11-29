@@ -25,12 +25,18 @@ export class HttpErrorFilter implements ExceptionFilter {
 
       const getDefaultCode = (statusCode: number) => {
         switch (statusCode) {
+          case HttpStatus.UNAUTHORIZED:
+            return 'UNAUTHORIZED';
+          case HttpStatus.FORBIDDEN:
+            return 'FORBIDDEN';
           case HttpStatus.NOT_FOUND:
             return 'RESOURCE_NOT_FOUND';
           case HttpStatus.CONFLICT:
             return 'CONFLICT_ERROR';
           case HttpStatus.UNPROCESSABLE_ENTITY:
             return 'UNPROCESSABLE_ENTITY';
+          case HttpStatus.TOO_MANY_REQUESTS:
+            return 'TOO_MANY_REQUESTS';
           default:
             return 'BAD_REQUEST';
         }
@@ -50,7 +56,10 @@ export class HttpErrorFilter implements ExceptionFilter {
         code = getDefaultCode(status);
         message = typeof res === 'string' ? res : exception.message;
       }
-    } else if (exception instanceof Error) {
+    } else if (
+      exception instanceof Error &&
+      process.env.NODE_ENV !== 'production'
+    ) {
       message = exception.message;
     }
 
