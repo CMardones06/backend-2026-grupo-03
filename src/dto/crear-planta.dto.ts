@@ -8,11 +8,7 @@ import {
   IsOptional,
   Min,
 } from 'class-validator';
-import {
-  ApiProperty,
-  ApiPropertyOptional,
-  PartialType,
-} from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { EstadoSalud } from '../schemas/entities/planta.entity';
 
 export class CrearPlantaDto {
