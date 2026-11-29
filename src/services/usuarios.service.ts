@@ -7,6 +7,7 @@ import { CrearUsuarioDto } from '../dto/crear-usuario.dto';
 import { UsuarioRepository } from '../repositories/usuario.repository';
 import { ConsultarUsuariosDto } from '../dto/consultar-usuarios.dto';
 import { UsuarioMapper } from '../mappers/usuario.mapper';
+import { UsuarioDomain, RolUsuario } from '../domain/usuario.domain';
 
 @Injectable()
 export class UsuariosService {
@@ -23,13 +24,15 @@ export class UsuariosService {
       });
     }
 
-    const creado = await this.usuarioRepository.create({
-      nombre: crearUsuarioDto.nombre,
+    const nuevoUsuario = new UsuarioDomain(
+      null,
+      crearUsuarioDto.nombre,
       email,
-      rol: crearUsuarioDto.rol,
-      activo: crearUsuarioDto.activo ?? true,
-    });
+      crearUsuarioDto.rol ?? RolUsuario.USER,
+      crearUsuarioDto.activo ?? true,
+    );
 
+    const creado = await this.usuarioRepository.save(nuevoUsuario);
     return UsuarioMapper.toResponse(creado);
   }
 
@@ -42,7 +45,7 @@ export class UsuariosService {
       direccion: consulta.direccion ?? 'ASC',
       pagina: consulta.pagina ?? 1,
       limite: consulta.limite ?? 10,
-    } as any); // <-- Forzamos el tipo aquí para evitar conflictos de TypeScript
+    });
 
     return {
       items: items.map((u) => UsuarioMapper.toResponse(u)),
@@ -89,13 +92,16 @@ export class UsuariosService {
           message: 'Ya existe otro usuario con ese correo electrónico',
         });
       }
-      actualizarDto.email = email;
     }
 
-    const actualizado = await this.usuarioRepository.update(
-      usuario,
-      actualizarDto,
-    );
+    usuario.actualizarDatos({
+      nombre: actualizarDto.nombre,
+      email: actualizarDto.email,
+      rol: actualizarDto.rol,
+      activo: actualizarDto.activo,
+    });
+
+    const actualizado = await this.usuarioRepository.save(usuario);
     return UsuarioMapper.toDetailResponse(actualizado);
   }
 

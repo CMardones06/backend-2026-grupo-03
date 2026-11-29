@@ -1,18 +1,16 @@
 ﻿import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsOrder } from 'typeorm';
+import { Repository, FindOptionsOrder, Like, FindOptionsWhere } from 'typeorm';
 import { Usuario } from '../schemas/entities/usuario.entity';
+import { UsuarioDomain } from '../domain/usuario.domain';
+import { UsuarioMapper } from '../mappers/usuario.mapper';
 
-type DatosUsuario = Pick<Usuario, 'nombre' | 'email' | 'rol'> & {
+export type ConsultaUsuarios = {
+  busqueda?: string;
+  rol?: 'admin' | 'user' | string;
   activo?: boolean;
-  password_hash?: string;
-  token_version?: number;
-};
-
-type ConsultaUsuarios = {
-  rol?: 'admin' | 'user';
   ordenar_por: 'id' | 'nombre' | 'email' | 'rol';
-  direccion: 'asc' | 'desc';
+  direccion: 'asc' | 'desc' | 'ASC' | 'DESC';
   pagina: number;
   limite: number;
 };
@@ -24,53 +22,67 @@ export class UsuarioRepository {
     private readonly repository: Repository<Usuario>,
   ) {}
 
-  findAll(consulta: ConsultaUsuarios): Promise<[Usuario[], number]> {
-    const direccion = consulta.direccion === 'asc' ? 'ASC' : 'DESC';
+  async findAll(
+    consulta: ConsultaUsuarios,
+  ): Promise<[UsuarioDomain[], number]> {
+    const dir =
+      String(consulta.direccion).toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
 
     const orden: FindOptionsOrder<Usuario> = {
-      [consulta.ordenar_por]: direccion,
+      [consulta.ordenar_por]: dir,
     };
 
     if (consulta.ordenar_por !== 'id') {
       orden.id = 'ASC';
     }
 
-    return this.repository.findAndCount({
-      where: consulta.rol ? { rol: consulta.rol } : {},
+    const baseWhere: FindOptionsWhere<Usuario> = {};
+    if (consulta.rol) baseWhere.rol = consulta.rol;
+    if (consulta.activo !== undefined) baseWhere.activo = consulta.activo;
+
+    const where: FindOptionsWhere<Usuario> | FindOptionsWhere<Usuario>[] =
+      consulta.busqueda
+        ? [
+            { ...baseWhere, nombre: Like(`%${consulta.busqueda}%`) },
+            { ...baseWhere, email: Like(`%${consulta.busqueda}%`) },
+          ]
+        : baseWhere;
+
+    const [entities, total] = await this.repository.findAndCount({
+      where,
       order: orden,
       skip: (consulta.pagina - 1) * consulta.limite,
       take: consulta.limite,
     });
+
+    return [entities.map((u) => UsuarioMapper.toDomain(u)), total];
   }
 
-  findById(id: number): Promise<Usuario | null> {
-    return this.repository.findOneBy({ id });
+  async findById(id: number): Promise<UsuarioDomain | null> {
+    const entity = await this.repository.findOneBy({ id });
+    return entity ? UsuarioMapper.toDomain(entity) : null;
   }
 
-  findByIdWithRelations(id: number): Promise<Usuario | null> {
-    return this.repository.findOne({
+  async findByIdWithRelations(id: number): Promise<UsuarioDomain | null> {
+    const entity = await this.repository.findOne({
       where: { id },
       relations: { plantas: true },
     });
+    return entity ? UsuarioMapper.toDomain(entity) : null;
   }
 
-  findByEmail(email: string): Promise<Usuario | null> {
-    return this.repository.findOneBy({ email: email.trim().toLowerCase() });
-  }
-
-  create(datos: DatosUsuario): Promise<Usuario> {
-    const usuario = this.repository.create({
-      ...datos,
-      email: datos.email.trim().toLowerCase(),
-      activo: datos.activo ?? true,
-      token_version: datos.token_version ?? 1,
+  async findByEmail(email: string): Promise<UsuarioDomain | null> {
+    const entity = await this.repository.findOneBy({
+      email: email.trim().toLowerCase(),
     });
-    return this.repository.save(usuario);
+    return entity ? UsuarioMapper.toDomain(entity) : null;
   }
 
-  update(usuario: Usuario, datos: Partial<DatosUsuario>): Promise<Usuario> {
-    this.repository.merge(usuario, datos);
-    return this.repository.save(usuario);
+  async save(usuarioDomain: UsuarioDomain): Promise<UsuarioDomain> {
+    const ormData = UsuarioMapper.toPersistence(usuarioDomain);
+    const guardado = await this.repository.save(ormData);
+    const completo = await this.findByIdWithRelations(guardado.id);
+    return completo ?? UsuarioMapper.toDomain(guardado);
   }
 
   async incrementTokenVersion(usuarioId: number): Promise<void> {
@@ -83,12 +95,13 @@ export class UsuarioRepository {
   ): Promise<void> {
     const usuario = await this.findById(usuarioId);
     if (!usuario) return;
-    usuario.password_hash = newPasswordHash;
-    usuario.token_version = (usuario.token_version ?? 1) + 1;
-    await this.repository.save(usuario);
+    usuario.cambiarPasswordEInvalidarSesiones(newPasswordHash);
+    await this.save(usuario);
   }
 
-  async remove(usuario: Usuario): Promise<void> {
-    await this.repository.remove(usuario);
+  async remove(usuarioDomain: UsuarioDomain): Promise<void> {
+    if (usuarioDomain.id !== null) {
+      await this.repository.delete(usuarioDomain.id);
+    }
   }
 }

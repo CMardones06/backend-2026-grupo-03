@@ -32,4 +32,11 @@ export class PasswordResetTokenRepository {
   async markAsUsed(id: number): Promise<void> {
     await this.repository.update(id, { used: true });
   }
+
+  async invalidatePendingForUser(usuarioId: number): Promise<void> {
+    await this.repository.update(
+      { usuario_id: usuarioId, used: false },
+      { used: true },
+    );
+  }
 }
