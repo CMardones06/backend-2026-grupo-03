@@ -17,7 +17,7 @@ export class Especie {
 
   @Column({ type: 'text', nullable: true })
   descripcion: string;
-  
+
   @OneToMany(() => Planta, (planta) => planta.especie)
   plantas: Planta[];
 }

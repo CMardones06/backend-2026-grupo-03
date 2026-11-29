@@ -9,14 +9,9 @@ import {
 import { Especie } from './especie.entity';
 import { RegistroRiego } from './registro-riego.entity';
 import { Usuario } from './usuario.entity';
+import { EstadoSalud } from '../../domain/planta.domain';
 
-export enum EstadoSalud {
-  EXCELENTE = 'Excelente',
-  SALUDABLE = 'Saludable',
-  ENFERMA = 'Enferma',
-  CRITICA = 'Crítica',
-  MUERTA = 'Muerta',
-}
+export { EstadoSalud };
 
 @Entity('plantas')
 export class Planta {
@@ -31,7 +26,6 @@ export class Planta {
 
   @Column({ length: 30, default: EstadoSalud.SALUDABLE })
   estado_salud: string;
-
 
   @Column({ nullable: true })
   especie_id?: number;
