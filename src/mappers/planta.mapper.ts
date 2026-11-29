@@ -2,7 +2,7 @@ import { Planta } from '../schemas/entities/planta.entity';
 import { PlantaDomain } from '../domain/planta.domain';
 
 export class PlantaMapper {
-  // 1. De TypeORM a Dominio puro
+  // TypeORM a Dominio puro
   static toDomain(orm: Planta): PlantaDomain {
     return new PlantaDomain(
       orm.id,
@@ -18,7 +18,7 @@ export class PlantaMapper {
     );
   }
 
-  // 2. De Dominio puro a TypeORM
+  // Dominio puro a TypeORM
   static toPersistence(domain: PlantaDomain): Partial<Planta> {
     const entity: Partial<Planta> = {
       apodo: domain.apodo,
@@ -36,7 +36,7 @@ export class PlantaMapper {
     return entity;
   }
 
-  // 3. De Dominio puro a Respuesta HTTP (sanitizando relaciones)
+  // Dominio puro a Respuesta HTTP
   static toResponse(planta: PlantaDomain) {
     return {
       id: planta.id,
