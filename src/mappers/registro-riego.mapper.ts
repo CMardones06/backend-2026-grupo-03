@@ -2,6 +2,7 @@ import { RegistroRiego } from '../schemas/entities/registro-riego.entity';
 import { RegistroRiegoDomain } from '../domain/registro-riego.domain';
 
 export class RegistroRiegoMapper {
+  // TypeORM a Dominio puro
   static toDomain(orm: RegistroRiego): RegistroRiegoDomain {
     return new RegistroRiegoDomain(
       orm.id,
@@ -15,6 +16,7 @@ export class RegistroRiegoMapper {
     );
   }
 
+  // Dominio a TypeORM
   static toPersistence(domain: RegistroRiegoDomain): Partial<RegistroRiego> {
     const entity: Partial<RegistroRiego> = {
       planta_id: domain.planta_id,
@@ -30,6 +32,7 @@ export class RegistroRiegoMapper {
     return entity;
   }
 
+  // Dominio a Respuesta HTTP
   static toResponse(riego: RegistroRiegoDomain) {
     return {
       id: riego.id,

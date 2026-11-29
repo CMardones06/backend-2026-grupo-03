@@ -2,6 +2,7 @@ import { Usuario } from '../schemas/entities/usuario.entity';
 import { UsuarioDomain } from '../domain/usuario.domain';
 
 export class UsuarioMapper {
+  // TypeORM a Dominio puro
   static toDomain(orm: Usuario): UsuarioDomain {
     return new UsuarioDomain(
       orm.id,
@@ -15,6 +16,7 @@ export class UsuarioMapper {
     );
   }
 
+  // Dominio a TypeORM
   static toPersistence(domain: UsuarioDomain): Partial<Usuario> {
     const entity: Partial<Usuario> = {
       nombre: domain.nombre,
@@ -32,6 +34,7 @@ export class UsuarioMapper {
     return entity;
   }
 
+  // Dominio a Respuesta HTTP
   static toResponse(usuario: UsuarioDomain) {
     return {
       id: usuario.id,
