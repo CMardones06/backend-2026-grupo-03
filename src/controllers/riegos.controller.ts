@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   ParseIntPipe,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -16,6 +17,7 @@ import {
   ApiBody,
   ApiCreatedResponse,
   ApiOkResponse,
+  ApiBearerAuth,
 } from '@nestjs/swagger';
 import { RiegosService } from '../services/riegos.service';
 import {
@@ -26,8 +28,12 @@ import {
 } from '../dto/crear-riego.dto';
 import { PaginacionDto } from '../dto/paginacion.dto';
 import { RespuestaError } from '../http-error.filter';
+import { JwtAuthGuard } from '../security/jwt-auth.guard';
+import { RolesGuard, Roles } from '../security/roles.guard';
 
 @ApiTags('Riegos')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('riegos')
 export class RiegosController {
   constructor(private readonly riegosService: RiegosService) {}
@@ -48,6 +54,12 @@ export class RiegosController {
     'La fecha es futura o la planta está muerta.',
     'INVALID_RIEGO_DATE',
     'La fecha de riego no puede ser posterior a la fecha y hora actual',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
   )
   @RespuestaError(
     404,
@@ -77,6 +89,12 @@ export class RiegosController {
     type: RiegosPaginadosRespuestaDto,
   })
   @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
     422,
     'Los parámetros de paginación no son válidos.',
     'VALIDATION_ERROR',
@@ -84,10 +102,7 @@ export class RiegosController {
     ['page must not be less than 1'],
   )
   async obtenerTodos(@Query() consulta: PaginacionDto) {
-    return await this.riegosService.obtenerTodos(
-      consulta.page,
-      consulta.limit,
-    );
+    return await this.riegosService.obtenerTodos(consulta.page, consulta.limit);
   }
 
   @Get(':id')
@@ -110,6 +125,12 @@ export class RiegosController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
   )
   @RespuestaError(
     404,
@@ -140,13 +161,19 @@ export class RiegosController {
   })
   @RespuestaError(
     400,
-    'El ID no es un entero, la fecha es futura o la nueva planta está muerta. Los códigos posibles son Bad Request, INVALID_RIEGO_DATE y CANNOT_WATER_DEAD_PLANT.',
+    'El ID no es un entero, la fecha es futura o la nueva planta está muerta.',
     'INVALID_RIEGO_DATE',
     'La fecha de riego no puede ser posterior a la fecha y hora actual',
   )
   @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
     404,
-    'El registro o la planta indicada no existe. Los códigos posibles son REGISTRO_RIEGO_NO_ENCONTRADO y PLANTA_NO_ENCONTRADA.',
+    'El registro o la planta indicada no existe.',
     'PLANTA_NO_ENCONTRADA',
     'La planta con id 999999 no existe',
   )
@@ -165,8 +192,9 @@ export class RiegosController {
   }
 
   @Delete(':id')
+  @Roles('admin')
   @ApiOperation({
-    summary: 'Eliminar un registro de riego',
+    summary: 'Eliminar un registro de riego (Solo Admin)',
     description:
       'Elimina el registro y devuelve un mensaje de confirmación. La planta asociada se conserva.',
   })
@@ -184,7 +212,8 @@ export class RiegosController {
       properties: {
         message: {
           type: 'string',
-          example: 'El registro de riego con id 1 ha sido eliminado exitosamente',
+          example:
+            'El registro de riego con id 1 ha sido eliminado exitosamente',
         },
       },
     },
@@ -194,6 +223,18 @@ export class RiegosController {
     'El ID no es un número entero.',
     'Bad Request',
     'Validation failed (numeric string is expected)',
+  )
+  @RespuestaError(
+    401,
+    'No autenticado o token inválido.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
+  @RespuestaError(
+    403,
+    'Acceso denegado (requiere rol admin).',
+    'FORBIDDEN_RESOURCE',
+    'No tienes permisos suficientes para realizar esta operación',
   )
   @RespuestaError(
     404,

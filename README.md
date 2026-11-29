@@ -2,65 +2,74 @@
 
 Proyecto del Grupo 03 para el curso Desarrollo de Backend (ICINF1108).
 
-API REST desarrollada con NestJS y TypeScript para administrar usuarios, especies, plantas y registros de riego. Los datos se almacenan en SQLite mediante TypeORM.
+API REST desarrollada con NestJS y TypeScript para administrar usuarios, especies, plantas y registros de riego, incorporando arquitectura en capas desacoplada, autenticación con JWT, control de acceso basado en roles (`admin` / `user`), rotación de refresh tokens y recuperación segura de contraseñas. Los datos se almacenan en SQLite mediante TypeORM.
 
 ## Tecnologías
 
 - NestJS y TypeScript.
 - TypeORM y SQLite.
-- class-validator y class-transformer.
+- `@nestjs/jwt`, `argon2` (Argon2id) y `cookie-parser`.
+- `class-validator` y `class-transformer`.
 - Swagger / OpenAPI.
-- Thunder Client para pruebas manuales.
+- Jest y Supertest (pruebas unitarias y E2E).
 
 ## Organización del código
 
 ```text
 src/
-  controllers/       Rutas y recepción de solicitudes HTTP
-  domain/entities/   Entidades y relaciones de TypeORM
-  dto/               Validación de entradas y documentación de respuestas
-  repositories/      Consultas de persistencia específicas
-  services/          Reglas de negocio y operaciones sobre los datos
-  migrations/        Migraciones del esquema de la base de datos
-  app.module.ts      Registro de controladores, servicios y base de datos
-  data-source.ts     Configuración de TypeORM para ejecutar migraciones
-  http-error.filter.ts  Formato de errores HTTP
-  main.ts            Inicio del servidor y configuración de Swagger
-  seed.ts            Carga de datos de ejemplo
+  controllers/          Rutas, validación de entrada, cookies y control de acceso HTTP
+  domain/               Modelos de dominio puros con reglas de negocio (sin TypeORM)
+  dto/                  Validación de entradas y documentación de respuestas
+  mappers/              Conversión bidireccional entre Dominio, Persistencia y Respuesta HTTP
+  migrations/           Migraciones del esquema de la base de datos
+  repositories/         Consultas de persistencia específicas sobre TypeORM
+  schemas/entities/     Entidades de infraestructura y mapeo relacional TypeORM
+  security/             Hashing Argon2id, firma/validación JWT, JwtAuthGuard y RolesGuard
+  seeders/              Carga de datos iniciales de ejemplo
+  services/             Orquestación de casos de uso y lógica de aplicación
+  app.module.ts         Registro de módulos, controladores, servicios y proveedores
+  data-source.ts        Configuración de TypeORM para ejecutar migraciones
+  http-error.filter.ts  Filtro global con formato uniforme de errores HTTP
+  main.ts               Inicio del servidor, CORS, cookies, pipes y Swagger
 ```
 
-Una solicitud llega al controlador, sus datos se validan mediante DTOs y el servicio aplica las reglas de negocio. Los servicios utilizan repositorios de TypeORM para consultar y modificar SQLite. El filtro global convierte las excepciones en respuestas JSON estructuradas.
-
-Las entidades contienen también los decoradores de persistencia de TypeORM.
+Una solicitud llega al controlador, pasa por los guards de autenticación y roles cuando corresponde, valida sus datos mediante DTOs y delega la operación al servicio. Los servicios trabajan con modelos puros de `src/domain/` y persisten los cambios a través de repositorios y mappers, manteniendo la lógica de negocio aislada de TypeORM.
 
 ## Entidades y relaciones
 
-- **Usuario:** id, nombre, email, rol y activo.
-- **Especie:** id, nombre común, nombre científico, origen y descripción.
-- **Planta:** id, nombre, apodo, ubicación, estado de salud, fechas e identificadores de especie y usuario.
-- **Registro de riego:** id, fecha de riego, cantidad en mililitros, observaciones e identificador de planta.
+- **Usuario:** `id`, `nombre`, `email`, `password_hash`, `rol` (`admin` o `user`), `activo` y `token_version`.
+- **Especie:** `id`, `nombre_comun`, `nombre_cientifico`, `origen` y `descripcion`.
+- **Planta:** `id`, `nombre`, `apodo`, `ubicacion`, `estado_salud`, `fecha_ingreso`, `fecha_adquisicion`, `especie_id` y `usuario_id`.
+- **Registro de riego:** `id`, `fecha_riego`, `cantidad_ml`, `observaciones` y `planta_id`.
+- **RefreshToken:** `id`, `usuario_id`, `token_hash`, `expires_at`, `revoked`, `replaced_by_hash` y `created_at`.
+- **PasswordResetToken:** `id`, `jti`, `usuario_id`, `expires_at`, `used` y `created_at`.
 
 Relaciones:
 
-- Un usuario puede tener varias plantas.
+- Un usuario puede tener varias plantas, múltiples refresh tokens y solicitudes de recuperación de contraseña.
 - Una especie puede estar asociada a varias plantas.
 - Una planta puede tener varios registros de riego.
 
-La base de datos define eliminación en cascada de plantas al eliminar su especie y de registros de riego al eliminar su planta. Al eliminar un usuario, sus plantas permanecen con `usuario_id` en `null`.
+La base de datos define eliminación en cascada de plantas al eliminar su especie, de registros de riego al eliminar su planta, y de tokens al eliminar su usuario. Al eliminar un usuario, sus plantas permanecen con `usuario_id` en `null`.
 
 ## Diagrama de clases
 
 ```mermaid
 classDiagram
-    class Usuario {
+    class UsuarioDomain {
         +number id
         +string nombre
         +string email
         +string rol
         +boolean activo
+        +string password_hash
+        +number token_version
+        +puedeIniciarSesion() boolean
+        +actualizarDatos() void
+        +cambiarPasswordEInvalidarSesiones() void
     }
 
-    class Especie {
+    class EspecieDomain {
         +number id
         +string nombre_comun
         +string nombre_cientifico
@@ -68,7 +77,7 @@ classDiagram
         +string descripcion
     }
 
-    class Planta {
+    class PlantaDomain {
         +number id
         +string nombre
         +string apodo
@@ -80,26 +89,28 @@ classDiagram
         +number usuario_id
     }
 
-    class RegistroRiego {
+    class RegistroRiegoDomain {
         +number id
         +Date fecha_riego
         +number cantidad_ml
         +string observaciones
         +number planta_id
+        +validarPlantaAptaParaRiego() void
+        +actualizarDatos() void
     }
 
-    Usuario "0..1" -- "0..*" Planta : tiene
-    Especie "0..1" -- "0..*" Planta : clasifica
-    Planta "1" -- "0..*" RegistroRiego : registra
+    UsuarioDomain "0..1" -- "0..*" PlantaDomain : tiene
+    EspecieDomain "0..1" -- "0..*" PlantaDomain : clasifica
+    PlantaDomain "1" -- "0..*" RegistroRiegoDomain : registra
 ```
-
-Una planta puede tener un usuario y una especie asociados. En el esquema actual, ambas relaciones permiten valores nulos. Cada registro de riego pertenece obligatoriamente a una planta.
 
 ## Diagrama de base de datos
 
 ```mermaid
 erDiagram
     usuarios o|--o{ plantas : tiene
+    usuarios ||--o{ refresh_tokens : posee
+    usuarios ||--o{ password_reset_tokens : solicita
     especies o|--o{ plantas : clasifica
     plantas ||--o{ registros_riego : registra
 
@@ -107,8 +118,29 @@ erDiagram
         integer id PK
         varchar nombre
         varchar email UK
+        varchar password_hash
         varchar rol
         boolean activo
+        integer token_version
+    }
+
+    refresh_tokens {
+        integer id PK
+        integer usuario_id FK
+        varchar token_hash UK
+        datetime expires_at
+        boolean revoked
+        varchar replaced_by_hash
+        datetime created_at
+    }
+
+    password_reset_tokens {
+        integer id PK
+        varchar jti UK
+        integer usuario_id FK
+        datetime expires_at
+        boolean used
+        datetime created_at
     }
 
     especies {
@@ -142,11 +174,9 @@ erDiagram
 
 `PK` identifica una clave primaria, `FK` una clave foránea y `UK` una restricción de unicidad.
 
-Aunque la base de datos permite que `especie_id` y `usuario_id` sean nulos, el DTO de creación de plantas exige ambos identificadores.
-
 ## Requisitos
 
-- Node.js y npm.
+- Node.js (v20 o superior) y npm.
 - Git.
 
 ## Instalación
@@ -159,35 +189,30 @@ npm install
 
 ## Configuración y base de datos
 
-<<<<<<< HEAD
-| Nombre | Rol  | GitHub |
-| :--- | :--- | :--- |
-|**Camila Mardones** | Coordinación y seguimiento / Api y lógica| [@usuario-github](https://github.com/CMardones06) |
-| **Josefa Duarte** | Calidad y Pruebas / Api y lógica | [@usuario-github](https://github.com/jjosefa) |
-| **María Henríquez** | Api y lógica / Dominio y Datos | [@usuario-github](https://github.com/maria-hc) |
-| **Keisy Epul** | Dominio y datos / Documentación e Integración | [@usuario-github](https://github.com/keiishiiEp) |
-=======
-La aplicación utiliza estas variables de entorno:
+La aplicación utiliza las siguientes variables de entorno (ver `.env.example`):
 
 | Variable | Valor predeterminado | Propósito |
-|---|---|---|
-| `PORT` | `3000` | Puerto del servidor |
+| --- | --- | --- |
+| `PORT` | `3000` | Puerto del servidor HTTP |
+| `NODE_ENV` | `development` | Entorno de ejecución (`development`, `production`, `test`) |
 | `DB_DATABASE` | `database.sqlite` | Ruta del archivo SQLite |
+| `JWT_SECRET` | — | Clave secreta para firmar y verificar JWT (mínimo 32 caracteres) |
+| `JWT_ACCESS_EXPIRES` | `15m` | Tiempo de vida del token de acceso |
+| `JWT_RECOVERY_EXPIRES` | `15m` | Tiempo de vida del token de recuperación de contraseña |
+| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Orígenes permitidos para solicitudes con credenciales |
+| `FRONTEND_URL` | `http://localhost:3000` | URL base utilizada en enlaces de recuperación en modo desarrollo |
 
-Ejemplo en PowerShell para utilizar una base de verificación independiente:
+Ejemplo en PowerShell para levantar el proyecto en una base de verificación independiente:
 
 ```powershell
 $env:PORT = '3001'
 $env:DB_DATABASE = 'verificacion-seed.sqlite'
+$env:JWT_SECRET = 'clave-secreta-local-de-verificacion-2026'
 npm run build
 npm run migration:run
 npm run seed
 npm run start:prod
 ```
-
-Las variables deben definirse en la misma terminal donde se ejecutan los comandos.
-
-Las migraciones crean el esquema de la base de datos. El seed elimina los datos existentes de las cuatro entidades y carga dos usuarios, dos especies, dos plantas y dos registros de riego. Ejecutarlo únicamente sobre una base destinada a datos de ejemplo.
 
 Para iniciar en modo desarrollo:
 
@@ -195,20 +220,49 @@ Para iniciar en modo desarrollo:
 npm run start:dev
 ```
 
-SQLite conserva los datos después de detener y reiniciar el servidor, siempre que se utilice el mismo archivo de base de datos.
+Las migraciones crean el esquema de la base de datos automáticamente al iniciar si `migrationsRun` está activo, o mediante `npm run migration:run`. El seed reinicia las tablas de ejemplo y carga dos usuarios iniciales (uno con rol `admin` y otro con rol `user`), dos especies, dos plantas y dos registros de riego.
+
+## Seguridad, autenticación y autorización
+
+- **Hashing de contraseñas:** Todas las claves se almacenan utilizando `Argon2id` y nunca se exponen en respuestas ni logs.
+- **Tokens JWT:**
+  - **Access Token (`type: "access"`):** De corta duración (`15m`), incluye `sub`, `email`, `rol` y `ver` (`token_version`). Se envía en el encabezado `Authorization: Bearer <token>`.
+  - **Refresh Token:** Token opaco de alta entropía almacenado como hash SHA-256 en SQLite y entregado mediante cookie `HttpOnly` (`SameSite=Lax`) y cuerpo JSON. Implementa rotación en cada renovación y detección de reutilización (si un token ya revocado vuelve a usarse, se revocan todas las sesiones activas del usuario).
+  - **Recovery Token (`type: "recovery"`):** JWT exclusivo de un solo uso identificado por `jti` y almacenado en `password_reset_tokens`. Al restablecer la contraseña, se marca como usado, se anulan otros tokens pendientes, se revocan los refresh tokens y se incrementa `token_version` para invalidar cualquier sesión abierta.
+- **Protección contra abuso:** Bloqueo temporal tras 5 intentos fallidos de inicio de sesión (`429 Too Many Requests`) y límite de frecuencia en solicitudes de recuperación de contraseña.
+
+### Matriz de permisos por recurso
+
+| Recurso | Operaciones públicas | Requiere autenticación (`user` o `admin`) | Solo `admin` |
+| --- | --- | --- | --- |
+| **Auth (`/auth`)** | `registro`, `login`, `refresh`, `logout`, `forgot-password`, `reset-password` | `GET /auth/me` | — |
+| **Usuarios (`/usuarios`)** | — | — | `POST`, `GET`, `GET /:id`, `PUT /:id`, `DELETE /:id` |
+| **Especies (`/especies`)** | `GET`, `GET /:id` | — | `POST`, `PUT /:id`, `DELETE /:id` |
+| **Plantas (`/plantas`)** | — | `POST`, `GET`, `GET /:id`, `PUT /:id` | `DELETE /:id` |
+| **Riegos (`/riegos`)** | — | `POST`, `GET`, `GET /:id`, `PUT /:id` | `DELETE /:id` |
 
 ## Endpoints
 
-La API implementa 20 operaciones:
+### Autenticación (`/auth`)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| `POST` | `/auth/registro` | Registra un usuario nuevo con rol `user` (contraseña mínima de 12 caracteres) |
+| `POST` | `/auth/login` | Autentica credenciales y emite `access_token` + `refresh_token` |
+| `GET` | `/auth/me` | Devuelve el perfil del usuario autenticado actual |
+| `POST` | `/auth/refresh` | Renueva el `access_token` aplicando rotación de `refresh_token` |
+| `POST` | `/auth/logout` | Cierra la sesión actual revocando el `refresh_token` y limpiando la cookie |
+| `POST` | `/auth/forgot-password` | Genera una solicitud de recuperación con respuesta uniforme (sin filtrar existencia del correo) |
+| `POST` | `/auth/reset-password` | Valida el token `recovery`, actualiza la contraseña e invalida sesiones previas |
+
+### Recursos de negocio
 
 | Recurso | Crear | Listar | Consultar | Actualizar | Eliminar |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | Usuarios | `POST /usuarios` | `GET /usuarios` | `GET /usuarios/{id}` | `PUT /usuarios/{id}` | `DELETE /usuarios/{id}` |
 | Especies | `POST /especies` | `GET /especies` | `GET /especies/{id}` | `PUT /especies/{id}` | `DELETE /especies/{id}` |
 | Plantas | `POST /plantas` | `GET /plantas` | `GET /plantas/{id}` | `PUT /plantas/{id}` | `DELETE /plantas/{id}` |
 | Riegos | `POST /riegos` | `GET /riegos` | `GET /riegos/{id}` | `PUT /riegos/{id}` | `DELETE /riegos/{id}` |
-
-Las actualizaciones mediante PUT permiten enviar solamente los campos que se desean modificar.
 
 ### Paginación y filtros
 
@@ -226,31 +280,32 @@ Especies, plantas y riegos utilizan `page` y `limit`:
 GET /plantas?page=1&limit=10
 ```
 
-Sus respuestas contienen `data`, `total`, `page` y `lastPage`.
-
-La página mínima es 1 y el límite permitido es de 1 a 100.
+Sus respuestas contienen `data`, `total`, `page` y `lastPage`. La página mínima es `1` y el límite permitido es de `1` a `100`.
 
 ## Validaciones y reglas de negocio
 
 - El correo de un usuario debe tener un formato válido y ser único.
+- Las contraseñas deben tener al menos 12 caracteres y en el registro público no se permite autoasignación de rol.
 - El rol debe ser `admin` o `user`.
 - Los identificadores deben ser enteros.
-- Los DTOs validan campos obligatorios, tipos, longitudes, fechas y valores permitidos.
-- Las relaciones referenciadas deben existir.
+- Las relaciones referenciadas (`especie_id`, `usuario_id`, `planta_id`) deben existir.
 - La cantidad de riego debe ser un entero mayor que cero.
 - La fecha de riego no puede ser posterior a la fecha y hora actual.
-- No se pueden registrar nuevos riegos para una planta con estado `Muerta`.
+- No se pueden registrar nuevos riegos ni reasignar riegos a una planta con estado `Muerta`.
 
 ## Respuestas y errores
 
-- `200`: consulta, actualización o eliminación exitosa.
+- `200`: consulta, actualización, operación de autenticación o eliminación exitosa.
 - `201`: creación exitosa.
-- `400`: identificador con formato inválido o incumplimiento de determinadas reglas de negocio.
+- `400`: identificador con formato inválido o incumplimiento de reglas de negocio.
+- `401`: token ausente, inválido, expirado, de propósito incorrecto o sesión revocada.
+- `403`: usuario autenticado sin permisos suficientes para el recurso.
 - `404`: recurso inexistente.
 - `409`: conflicto por correo duplicado.
 - `422`: datos rechazados por las validaciones de entrada.
+- `429`: exceso de intentos fallidos de inicio de sesión o solicitudes de recuperación.
 
-Los errores utilizan esta estructura:
+Todos los errores utilizan esta estructura uniforme:
 
 ```json
 {
@@ -262,8 +317,6 @@ Los errores utilizan esta estructura:
 }
 ```
 
-Las eliminaciones exitosas responden con estado 200 y un mensaje de confirmación.
-
 ## Documentación Swagger
 
 Con el servidor iniciado:
@@ -271,63 +324,21 @@ Con el servidor iniciado:
 - Puerto predeterminado: http://localhost:3000/api
 - Configuración de verificación: http://localhost:3001/api
 
-Swagger documenta las operaciones, parámetros, cuerpos de entrada, ejemplos y respuestas.
+Swagger incluye soporte de autenticación Bearer (`Authorize`) y documenta todas las operaciones, parámetros, esquemas y códigos de error.
 
-## Pruebas manuales
+## Pruebas automatizadas y manuales
 
-Las solicitudes están guardadas en:
+Para ejecutar la suite automatizada:
+
+```powershell
+npm test
+npm run test:e2e
+```
+
+Las solicitudes manuales de verificación se encuentran en:
 
 - `test/pruebas-api.http`
 - `test/pruebas-api.postman_collection.json`
-
-La colección JSON fue exportada desde Thunder Client en formato Postman.
-
-Los casos incluyen creación, consulta, actualización, eliminación, correo duplicado, correo inválido, recurso inexistente, identificador inválido, paginación y fecha futura de riego.
-
-Para repetirlos:
-
-1. Iniciar el servidor en el puerto 3001 con una base de ejemplo preparada.
-2. Ejecutar las solicitudes en el orden indicado.
-3. En Thunder Client, utilizar el ID devuelto por la creación en las consultas, actualizaciones y eliminación del usuario QA.
-4. Si el correo de prueba ya existe por una ejecución incompleta, cambiarlo tanto en la solicitud de creación como en la prueba de duplicidad.
-5. Ejecutar la eliminación al final y comprobar que la consulta posterior devuelve 404.
-
-El archivo `.http` utiliza una referencia a la respuesta de creación para obtener el ID del usuario. Puede ejecutarse con la extensión REST Client de VS Code.
-
-Las solicitudes POST y PUT que envían JSON utilizan `Content-Type: application/json`.
-
-## Resultados de pruebas
-
-Verificación realizada el 2 de noviembre de 2026 sobre
-`http://localhost:3001`.
-
-| Caso | Solicitud GET | Resultado esperado | Resultado obtenido |
-|---|---|---|---|
-| Usuario inexistente | `/usuarios/999999` | 404 y error de recurso inexistente | 404, código `USUARIO_NO_ENCONTRADO` |
-| Identificador inválido | `/usuarios/abc` | 400 y rechazo del identificador | 400, mensaje `Validation failed (numeric string is expected)` |
-| Página inválida | `/usuarios?pagina=0` | 422 y error de validación | 422, código `VALIDATION_ERROR`, detalle `pagina must not be less than 1` |
-| Filtro, orden y paginación | `/usuarios?rol=user&ordenar_por=nombre&direccion=asc&pagina=1&limite=1` | 200, usuarios de rol user ordenados por nombre y máximo un resultado | 200, Juan Pérez, total 2, página 1, límite 1 y total de páginas 2 |
-
-Los cuatro casos coincidieron con los resultados esperados.
-Los resultados del listado dependen de los datos presentes en la base.
-
-### Creación, actualización, reglas de negocio y eliminación
-
-Pruebas realizadas con Thunder Client el 2 de noviembre de 2026.
-
-| Caso | Solicitud y entrada | Resultado esperado | Resultado obtenido |
-|---|---|---|---|
-| Crear usuario | POST `/usuarios`, nombre `Usuario Evidencia`, email `evidencia.crud.02@example.com`, rol `user`, activo `true` | 201 y usuario con ID generado | 201 Created, usuario con ID 5 y los datos enviados |
-| Rechazar correo duplicado | POST `/usuarios`, nombre `Usuario Duplicado`, mismo email, rol `user`, activo `true` | 409 y código `EMAIL_ALREADY_EXISTS` | 409 Conflict y código `EMAIL_ALREADY_EXISTS` |
-| Actualizar usuario | PUT `/usuarios/5`, cuerpo `{"nombre":"Usuario Evidencia Actualizado"}` | 200, nombre actualizado y demás datos conservados | 200 OK, nombre actualizado; mismo ID, email, rol y activo |
-| Rechazar riego futuro | POST `/riegos`, planta_id `1`, fecha_riego `2099-01-01T12:00:00Z`, cantidad_ml `100`, observaciones `Prueba de fecha futura` | 400 y código `INVALID_RIEGO_DATE` | 400 Bad Request y código `INVALID_RIEGO_DATE` |
-| Eliminar usuario | DELETE `/usuarios/5`, sin cuerpo | 200 y mensaje de eliminación | 200 OK, mensaje de eliminación del usuario 5 |
-| Confirmar eliminación | GET `/usuarios/5` | 404 y código `USUARIO_NO_ENCONTRADO` | 404 Not Found y código `USUARIO_NO_ENCONTRADO` |
-
-Los seis casos coincidieron con los resultados esperados.
-El ID 5 corresponde a esta ejecución; al repetir las pruebas debe
-utilizarse el ID devuelto por la creación. La prueba de riego requiere
-que exista la planta 1 y que su estado permita registrar riegos.
 
 ## Integrantes
 
@@ -335,4 +346,3 @@ que exista la planta 1 y que su estado permita registrar riegos.
 - Keisy Dayana Epul Landero.
 - Maria Rayen Henriquez Cayuqueo.
 - Camila Angelina Mardones Molina.
->>>>>>> ad1e37afbe0b6c37843f404f37d403d453f30139

@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Planta } from '../schemas/entities/planta.entity';
+import { PlantaDomain } from '../domain/planta.domain';
+import { PlantaMapper } from '../mappers/planta.mapper';
 
 @Injectable()
 export class PlantaRepository {
@@ -10,13 +12,19 @@ export class PlantaRepository {
     private readonly ormRepo: Repository<Planta>,
   ) {}
 
-  create(datos: Partial<Planta>): Promise<Planta> {
-    const nueva = this.ormRepo.create(datos);
-    return this.ormRepo.save(nueva);
+  async save(plantaDomain: PlantaDomain): Promise<PlantaDomain> {
+    const ormData = PlantaMapper.toPersistence(plantaDomain);
+    const guardada = await this.ormRepo.save(ormData);
+    // Recargamos con relaciones para devolver la entidad completa al mapper de respuesta
+    const completa = await this.findByIdWithRelations(guardada.id);
+    return completa ?? PlantaMapper.toDomain(guardada);
   }
 
-  findAndCountPaginated(skip: number, take: number): Promise<[Planta[], number]> {
-    return this.ormRepo.findAndCount({
+  async findAndCountPaginated(
+    skip: number,
+    take: number,
+  ): Promise<[PlantaDomain[], number]> {
+    const [entities, total] = await this.ormRepo.findAndCount({
       take,
       skip,
       relations: {
@@ -25,10 +33,11 @@ export class PlantaRepository {
         riegos: true,
       },
     });
+    return [entities.map((p) => PlantaMapper.toDomain(p)), total];
   }
 
-  findByIdWithRelations(id: number): Promise<Planta | null> {
-    return this.ormRepo.findOne({
+  async findByIdWithRelations(id: number): Promise<PlantaDomain | null> {
+    const entity = await this.ormRepo.findOne({
       where: { id },
       relations: {
         especie: true,
@@ -36,17 +45,17 @@ export class PlantaRepository {
         riegos: true,
       },
     });
+    return entity ? PlantaMapper.toDomain(entity) : null;
   }
 
-  findById(id: number): Promise<Planta | null> {
-    return this.ormRepo.findOneBy({ id });
+  async findById(id: number): Promise<PlantaDomain | null> {
+    const entity = await this.ormRepo.findOneBy({ id });
+    return entity ? PlantaMapper.toDomain(entity) : null;
   }
 
-  save(planta: Planta): Promise<Planta> {
-    return this.ormRepo.save(planta);
-  }
-
-  async remove(planta: Planta): Promise<void> {
-    await this.ormRepo.remove(planta);
+  async remove(plantaDomain: PlantaDomain): Promise<void> {
+    if (plantaDomain.id !== null) {
+      await this.ormRepo.delete(plantaDomain.id);
+    }
   }
 }

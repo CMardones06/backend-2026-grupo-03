@@ -1,7 +1,36 @@
 import { RegistroRiego } from '../schemas/entities/registro-riego.entity';
+import { RegistroRiegoDomain } from '../domain/registro-riego.domain';
 
 export class RegistroRiegoMapper {
-  static toResponse(riego: RegistroRiego) {
+  static toDomain(orm: RegistroRiego): RegistroRiegoDomain {
+    return new RegistroRiegoDomain(
+      orm.id,
+      orm.planta_id,
+      orm.cantidad_ml,
+      orm.fecha_riego instanceof Date
+        ? orm.fecha_riego
+        : new Date(orm.fecha_riego),
+      orm.observaciones ?? null,
+      orm.planta ?? null,
+    );
+  }
+
+  static toPersistence(domain: RegistroRiegoDomain): Partial<RegistroRiego> {
+    const entity: Partial<RegistroRiego> = {
+      planta_id: domain.planta_id,
+      cantidad_ml: domain.cantidad_ml,
+      fecha_riego: domain.fecha_riego,
+      observaciones: domain.observaciones ?? undefined,
+    };
+
+    if (domain.id !== null) {
+      entity.id = domain.id;
+    }
+
+    return entity;
+  }
+
+  static toResponse(riego: RegistroRiegoDomain) {
     return {
       id: riego.id,
       planta_id: riego.planta_id,

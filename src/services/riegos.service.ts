@@ -3,11 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
-import { EstadoSalud } from '../schemas/entities/planta.entity';
 import { CrearRiegoDto } from '../dto/crear-riego.dto';
 import { RegistroRiegoRepository } from '../repositories/registro-riego.repository';
 import { PlantaRepository } from '../repositories/planta.repository';
 import { RegistroRiegoMapper } from '../mappers/registro-riego.mapper';
+import { RegistroRiegoDomain } from '../domain/registro-riego.domain';
 
 @Injectable()
 export class RiegosService {
@@ -16,28 +16,21 @@ export class RiegosService {
     private readonly plantaRepository: PlantaRepository,
   ) {}
 
-  private esPlantaMuerta(estadoSalud?: string): boolean {
-    const estado = String(estadoSalud || '').toUpperCase();
-    return (
-      estadoSalud === EstadoSalud.MUERTA ||
-      estado === 'MUERTA' ||
-      estado === 'MUERTO'
-    );
-  }
-
   async crear(crearDto: CrearRiegoDto) {
     const plantaExiste = await this.plantaRepository.findById(
       Number(crearDto.planta_id),
     );
 
-    if (!plantaExiste) {
+    if (!plantaExiste || plantaExiste.id === null) {
       throw new NotFoundException({
         code: 'PLANTA_NO_ENCONTRADA',
         message: `No se puede registrar el riego porque la planta con id ${crearDto.planta_id} no existe`,
       });
     }
 
-    if (this.esPlantaMuerta(plantaExiste.estado_salud)) {
+    try {
+      RegistroRiegoDomain.validarPlantaAptaParaRiego(plantaExiste.estado_salud);
+    } catch {
       throw new BadRequestException({
         code: 'CANNOT_WATER_DEAD_PLANT',
         message:
@@ -57,14 +50,16 @@ export class RiegosService {
       });
     }
 
-    const creado = await this.registroRiegoRepository.create({
-      planta_id: plantaExiste.id,
-      planta: plantaExiste,
-      cantidad_ml: crearDto.cantidad_ml,
-      observaciones: crearDto.observaciones,
-      fecha_riego: fechaRiego,
-    });
+    const nuevoRiego = new RegistroRiegoDomain(
+      null,
+      plantaExiste.id,
+      crearDto.cantidad_ml,
+      fechaRiego,
+      crearDto.observaciones ?? null,
+      plantaExiste,
+    );
 
+    const creado = await this.registroRiegoRepository.save(nuevoRiego);
     return RegistroRiegoMapper.toResponse(creado);
   }
 
@@ -110,27 +105,34 @@ export class RiegosService {
       });
     }
 
+    let plantaId = registro.planta_id;
+    let planta = registro.planta;
+
     if (actualizarDto.planta_id !== undefined) {
       const plantaExiste = await this.plantaRepository.findById(
         Number(actualizarDto.planta_id),
       );
 
-      if (!plantaExiste) {
+      if (!plantaExiste || plantaExiste.id === null) {
         throw new NotFoundException({
           code: 'PLANTA_NO_ENCONTRADA',
           message: `La planta con id ${actualizarDto.planta_id} no existe`,
         });
       }
 
-      if (this.esPlantaMuerta(plantaExiste.estado_salud)) {
+      try {
+        RegistroRiegoDomain.validarPlantaAptaParaRiego(
+          plantaExiste.estado_salud,
+        );
+      } catch {
         throw new BadRequestException({
           code: 'CANNOT_WATER_DEAD_PLANT',
           message: 'No se puede asociar el riego a una planta en estado muerta',
         });
       }
 
-      registro.planta = plantaExiste;
-      registro.planta_id = plantaExiste.id;
+      planta = plantaExiste;
+      plantaId = plantaExiste.id;
     }
 
     let nuevaFecha: Date | undefined;
@@ -145,16 +147,15 @@ export class RiegosService {
       }
     }
 
-    const actualizado = await this.registroRiegoRepository.update(registro, {
-      ...(actualizarDto.cantidad_ml !== undefined && {
-        cantidad_ml: actualizarDto.cantidad_ml,
-      }),
-      ...(actualizarDto.observaciones !== undefined && {
-        observaciones: actualizarDto.observaciones,
-      }),
-      ...(nuevaFecha !== undefined && { fecha_riego: nuevaFecha }),
+    registro.actualizarDatos({
+      planta_id: plantaId,
+      planta,
+      cantidad_ml: actualizarDto.cantidad_ml,
+      observaciones: actualizarDto.observaciones,
+      fecha_riego: nuevaFecha,
     });
 
+    const actualizado = await this.registroRiegoRepository.save(registro);
     return RegistroRiegoMapper.toResponse(actualizado);
   }
 

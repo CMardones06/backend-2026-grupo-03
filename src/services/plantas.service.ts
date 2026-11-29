@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { EstadoSalud } from '../schemas/entities/planta.entity';
+import { EstadoSalud, PlantaDomain } from '../domain/planta.domain';
 import { CrearPlantaDto } from '../dto/crear-planta.dto';
 import { PlantaRepository } from '../repositories/planta.repository';
 import { EspecieRepository } from '../repositories/especie.repository';
@@ -35,15 +35,19 @@ export class PlantasService {
       });
     }
 
-    const creada = await this.plantaRepository.create({
-      apodo: crearPlantaDto.apodo,
-      ubicacion: crearPlantaDto.ubicacion,
-      estado_salud: crearPlantaDto.estado_salud ?? EstadoSalud.SALUDABLE,
-      fecha_adquisicion: crearPlantaDto.fecha_adquisicion,
+    const nuevaPlanta = new PlantaDomain(
+      null,
+      crearPlantaDto.apodo,
+      crearPlantaDto.ubicacion,
+      crearPlantaDto.estado_salud ?? EstadoSalud.SALUDABLE,
+      crearPlantaDto.fecha_adquisicion ?? null,
+      especie.id,
+      usuario.id,
       especie,
       usuario,
-    });
+    );
 
+    const creada = await this.plantaRepository.save(nuevaPlanta);
     return PlantaMapper.toResponse(creada);
   }
 
@@ -65,7 +69,9 @@ export class PlantasService {
   }
 
   async obtenerPorId(id: number) {
-    const planta = await this.plantaRepository.findByIdWithRelations(Number(id));
+    const planta = await this.plantaRepository.findByIdWithRelations(
+      Number(id),
+    );
     if (!planta) {
       throw new NotFoundException({
         code: 'PLANTA_NO_ENCONTRADA',
@@ -76,7 +82,9 @@ export class PlantasService {
   }
 
   async actualizar(id: number, actualizarDto: Partial<CrearPlantaDto>) {
-    const planta = await this.plantaRepository.findByIdWithRelations(Number(id));
+    const planta = await this.plantaRepository.findByIdWithRelations(
+      Number(id),
+    );
     if (!planta) {
       throw new NotFoundException({
         code: 'PLANTA_NO_ENCONTRADA',
@@ -84,51 +92,57 @@ export class PlantasService {
       });
     }
 
+    let especie = planta.especie;
+    let especieId = planta.especie_id;
     if (actualizarDto.especie_id !== undefined) {
-      const especie = await this.especieRepository.findById(
+      const encontrada = await this.especieRepository.findById(
         Number(actualizarDto.especie_id),
       );
-      if (!especie) {
+      if (!encontrada) {
         throw new NotFoundException({
           code: 'ESPECIE_NO_ENCONTRADA',
           message: `La especie con ID ${actualizarDto.especie_id} no existe`,
         });
       }
-      planta.especie = especie;
-      planta.especie_id = especie.id;
+      especie = encontrada;
+      especieId = encontrada.id;
     }
 
+    let usuario = planta.usuario;
+    let usuarioId = planta.usuario_id;
     if (actualizarDto.usuario_id !== undefined) {
-      const usuario = await this.usuarioRepository.findById(
+      const encontrado = await this.usuarioRepository.findById(
         Number(actualizarDto.usuario_id),
       );
-      if (!usuario) {
+      if (!encontrado) {
         throw new NotFoundException({
           code: 'USUARIO_NO_ENCONTRADO',
           message: `El usuario con ID ${actualizarDto.usuario_id} no existe`,
         });
       }
-      planta.usuario = usuario;
-      planta.usuario_id = usuario.id;
+      usuario = encontrado;
+      usuarioId = encontrado.id;
     }
 
-    if (actualizarDto.apodo !== undefined) planta.apodo = actualizarDto.apodo;
-    if (actualizarDto.ubicacion !== undefined) {
-      planta.ubicacion = actualizarDto.ubicacion;
-    }
-    if (actualizarDto.estado_salud !== undefined) {
-      planta.estado_salud = actualizarDto.estado_salud;
-    }
-    if (actualizarDto.fecha_adquisicion !== undefined) {
-      planta.fecha_adquisicion = actualizarDto.fecha_adquisicion;
-    }
+    planta.actualizarDatos({
+      apodo: actualizarDto.apodo,
+      ubicacion: actualizarDto.ubicacion,
+      estado_salud: actualizarDto.estado_salud,
+      fecha_adquisicion: actualizarDto.fecha_adquisicion,
+      especie_id: especieId,
+      usuario_id: usuarioId,
+      especie,
+      usuario,
+    });
 
     const actualizada = await this.plantaRepository.save(planta);
     return PlantaMapper.toResponse(actualizada);
   }
 
   async eliminar(id: number): Promise<{ message: string }> {
-    const planta = await this.plantaRepository.findByIdWithRelations(Number(id));
+    const planta = await this.plantaRepository.findByIdWithRelations(
+      Number(id),
+    );
     if (!planta) {
       throw new NotFoundException({
         code: 'PLANTA_NO_ENCONTRADA',
