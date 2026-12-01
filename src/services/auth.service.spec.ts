@@ -1,3 +1,7 @@
+jest.mock('../security/token.service', () => ({
+  TokenService: jest.fn(),
+}));
+
 import {
   ConflictException,
   HttpException,
@@ -5,8 +9,6 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { PasswordHasher } from '../security/password.hasher';
-import { TokenService } from '../security/token.service';
-import { JwtService } from '@nestjs/jwt';
 import { RolUsuario, UsuarioDomain } from '../domain/usuario.domain';
 
 describe('AuthService', () => {
@@ -15,7 +17,7 @@ describe('AuthService', () => {
   let refreshRepo: any;
   let resetRepo: any;
   let hasher: PasswordHasher;
-  let tokenService: TokenService;
+  let tokenService: any;
 
   beforeEach(() => {
     usuarioRepo = {
@@ -37,9 +39,14 @@ describe('AuthService', () => {
       markAsUsed: jest.fn(),
       invalidatePendingForUser: jest.fn(),
     };
+    tokenService = {
+      signAccessToken: jest.fn().mockReturnValue('mocked-access-jwt-token'),
+      verifyAccessToken: jest.fn(),
+      signRecoveryToken: jest.fn(),
+      verifyRecoveryToken: jest.fn(),
+    };
 
     hasher = new PasswordHasher();
-    tokenService = new TokenService(new JwtService());
     authService = new AuthService(
       usuarioRepo,
       refreshRepo,
@@ -63,6 +70,7 @@ describe('AuthService', () => {
           u.token_version,
         ),
     );
+
     const res = await authService.registrar({
       nombre: 'Ana Torres',
       email: 'ANA@Example.com',
@@ -146,7 +154,7 @@ describe('AuthService', () => {
     );
 
     const renovado = await authService.refresh(rawToken);
-    expect(renovado.access_token).toBeDefined();
+    expect(renovado.access_token).toBe('mocked-access-jwt-token');
     expect(refreshRepo.revokeToken).toHaveBeenCalledWith(5, expect.any(String));
 
     refreshRepo.findByTokenHash.mockResolvedValueOnce({
