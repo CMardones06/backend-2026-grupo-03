@@ -9,7 +9,13 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { AuthService } from '../services/auth.service';
 import {
@@ -19,7 +25,9 @@ import {
   RestablecerPasswordDto,
   SolicitarRecuperacionDto,
 } from '../dto/auth.dto';
+import { UsuarioRespuestaDto } from '../dto/usuario-respuesta.dto';
 import { JwtAuthGuard } from '../security/jwt-auth.guard';
+import { RespuestaError } from '../http-error.filter';
 
 @ApiTags('Autenticación')
 @Controller('auth')
@@ -50,14 +58,53 @@ export class AuthController {
   }
 
   @Post('registro')
-  @ApiOperation({ summary: 'Registrar una nueva cuenta de usuario' })
+  @ApiOperation({
+    summary: 'Registrar una nueva cuenta de usuario',
+    description:
+      'Crea un usuario con rol user por defecto y contraseña hasheada con Argon2id (mínimo 12 caracteres).',
+  })
+  @ApiCreatedResponse({
+    description: 'Cuenta registrada exitosamente.',
+    type: UsuarioRespuestaDto,
+  })
+  @RespuestaError(
+    409,
+    'El correo electrónico ya está registrado.',
+    'EMAIL_ALREADY_EXISTS',
+    'El correo electrónico ya se encuentra registrado',
+  )
+  @RespuestaError(
+    422,
+    'Datos inválidos o contraseña menor a 12 caracteres.',
+    'VALIDATION_ERROR',
+    'Error en la validación de los datos enviados',
+    ['La contraseña debe tener al menos 12 caracteres'],
+  )
   async registrar(@Body() dto: RegistroDto) {
     return this.authService.registrar(dto);
   }
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Iniciar sesión y obtener tokens' })
+  @ApiOperation({
+    summary: 'Iniciar sesión y obtener Access JWT + cookie HttpOnly de refresh',
+  })
+  @ApiOkResponse({
+    description:
+      'Inicio de sesión exitoso. Devuelve access_token Bearer y establece refresh_token en cookie HttpOnly.',
+  })
+  @RespuestaError(
+    401,
+    'Credenciales inválidas o cuenta inactiva.',
+    'INVALID_CREDENTIALS',
+    'Credenciales inválidas',
+  )
+  @RespuestaError(
+    429,
+    'Cuenta bloqueada temporalmente por múltiples intentos fallidos.',
+    'TOO_MANY_LOGIN_ATTEMPTS',
+    'Demasiados intentos fallidos. Intenta nuevamente en unos minutos.',
+  )
   async login(
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
@@ -72,6 +119,13 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obtener perfil del usuario autenticado actual' })
+  @ApiOkResponse({ description: 'Perfil del usuario autenticado.' })
+  @RespuestaError(
+    401,
+    'No autenticado, token expirado o sesión revocada.',
+    'MISSING_TOKEN',
+    'Se requiere token de autenticación Bearer',
+  )
   async me(@Req() req: { user: { id: number } }) {
     return this.authService.obtenerPerfil(req.user.id);
   }
@@ -80,7 +134,18 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Renovar access token aplicando rotación de refresh token',
+    description:
+      'Lee el refresh token desde la cookie HttpOnly (o body opcional), lo rota y revoca toda la familia si detecta reutilización.',
   })
+  @ApiOkResponse({
+    description: 'Nuevo access_token emitido y cookie refresh_token rotada.',
+  })
+  @RespuestaError(
+    401,
+    'Refresh token ausente, expirado, inválido o reutilizado.',
+    'INVALID_REFRESH_TOKEN',
+    'Refresh token inválido',
+  )
   async refresh(
     @Body() dto: RefreshTokenDto | undefined,
     @Req() req: Request,
@@ -98,6 +163,7 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cerrar sesión y revocar refresh token' })
+  @ApiOkResponse({ description: 'Sesión revocada y cookie eliminada.' })
   async logout(
     @Body() dto: RefreshTokenDto | undefined,
     @Req() req: Request,
@@ -116,6 +182,13 @@ export class AuthController {
   @ApiOperation({
     summary: 'Solicitar enlace/token de recuperación de contraseña',
   })
+  @ApiOkResponse({ description: 'Respuesta genérica de solicitud recibida.' })
+  @RespuestaError(
+    429,
+    'Límite de solicitudes de recuperación excedido.',
+    'TOO_MANY_RECOVERY_REQUESTS',
+    'Demasiadas solicitudes de recuperación. Espera unos minutos.',
+  )
   async forgotPassword(@Body() dto: SolicitarRecuperacionDto) {
     return this.authService.solicitarRecuperacion(dto);
   }
@@ -125,6 +198,15 @@ export class AuthController {
   @ApiOperation({
     summary: 'Restablecer contraseña usando JWT de propósito recovery',
   })
+  @ApiOkResponse({
+    description: 'Contraseña actualizada y sesiones previas invalidadas.',
+  })
+  @RespuestaError(
+    401,
+    'Token de recuperación inválido, expirado o ya utilizado.',
+    'RECOVERY_TOKEN_USED_OR_INVALID',
+    'El enlace de recuperación ya fue utilizado o ha expirado',
+  )
   async resetPassword(
     @Body() dto: RestablecerPasswordDto,
     @Res({ passthrough: true }) res: Response,
