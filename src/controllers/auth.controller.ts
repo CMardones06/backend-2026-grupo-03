@@ -62,16 +62,17 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const resultado = await this.authService.login(dto);
-    this.setRefreshCookie(res, resultado.refresh_token);
-    return resultado;
+    const { refresh_token, ...respuestaPublica } =
+      await this.authService.login(dto);
+    this.setRefreshCookie(res, refresh_token);
+    return respuestaPublica;
   }
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Obtener perfil del usuario autenticado actual' })
-  async me(@Req() req: any) {
+  async me(@Req() req: { user: { id: number } }) {
     return this.authService.obtenerPerfil(req.user.id);
   }
 
@@ -81,28 +82,29 @@ export class AuthController {
     summary: 'Renovar access token aplicando rotación de refresh token',
   })
   async refresh(
-    @Body() dto: RefreshTokenDto,
+    @Body() dto: RefreshTokenDto | undefined,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const tokenDesdeCookie = req.cookies?.[this.REFRESH_COOKIE_NAME];
-    const rawToken = dto.refresh_token || tokenDesdeCookie;
+    const rawToken = dto?.refresh_token || tokenDesdeCookie;
 
-    const resultado = await this.authService.refresh(rawToken);
-    this.setRefreshCookie(res, resultado.refresh_token);
-    return resultado;
+    const { refresh_token, ...respuestaPublica } =
+      await this.authService.refresh(rawToken);
+    this.setRefreshCookie(res, refresh_token);
+    return respuestaPublica;
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Cerrar sesión y revocar refresh token' })
   async logout(
-    @Body() dto: RefreshTokenDto,
+    @Body() dto: RefreshTokenDto | undefined,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
     const tokenDesdeCookie = req.cookies?.[this.REFRESH_COOKIE_NAME];
-    const rawToken = dto.refresh_token || tokenDesdeCookie;
+    const rawToken = dto?.refresh_token || tokenDesdeCookie;
 
     const resultado = await this.authService.logout(rawToken);
     this.clearRefreshCookie(res);
