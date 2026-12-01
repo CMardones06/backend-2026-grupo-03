@@ -1,83 +1,97 @@
-@baseUrl = http://localhost:3001
-@emailPrueba = qa.crud.01@example.com
+@baseUrl = http://localhost:3000
+@emailNuevo = qa.auth.2026@example.com
+@passwordValida = ClaveSegura2026!
 
-### 1. Crear usuario: esperado 201
-# @name crearUsuario
-POST {{baseUrl}}/usuarios
+### 1. Registro con contraseña corta (< 12 caracteres): esperado 422
+POST {{baseUrl}}/auth/registro
 Content-Type: application/json
 
 {
-  "nombre": "Usuario QA",
-  "email": "{{emailPrueba}}",
-  "rol": "user",
-  "activo": true
+  "nombre": "Usuario Corto",
+  "email": "corto@example.com",
+  "password": "123"
 }
 
-### 2. Consultar el usuario creado: esperado 200
-GET {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+### 2. Registro válido: esperado 201 (crea cuenta con rol user)
+# @name registrarUsuario
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
 
-### 3. Correo duplicado: esperado 409
-POST {{baseUrl}}/usuarios
+{
+  "nombre": "Usuario Prueba Auth",
+  "email": "{{emailNuevo}}",
+  "password": "{{passwordValida}}"
+}
+
+### 3. Registro con correo duplicado: esperado 409
+POST {{baseUrl}}/auth/registro
 Content-Type: application/json
 
 {
   "nombre": "Usuario Duplicado",
-  "email": "{{emailPrueba}}",
-  "rol": "user"
+  "email": "{{emailNuevo}}",
+  "password": "{{passwordValida}}"
 }
 
-### 4. Actualización inválida: esperado 422
-PUT {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+### 4. Login con credenciales incorrectas: esperado 401
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "email": "correo-invalido"
+  "email": "{{emailNuevo}}",
+  "password": "PasswordIncorrecta123!"
 }
 
-### 5. Actualización válida: esperado 200
-PUT {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+### 5. Login exitoso: esperado 200 (devuelve access_token y setea cookie HttpOnly)
+# @name loginUsuario
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "nombre": "Usuario QA Actualizado"
+  "email": "{{emailNuevo}}",
+  "password": "{{passwordValida}}"
 }
 
-### 6. Comprobar actualización: esperado 200
-# Debe conservar el correo original y el rol user.
-GET {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+### 6. Consultar perfil sin token Bearer: esperado 401
+GET {{baseUrl}}/auth/me
 
-### 7. Usuario inexistente: esperado 404
-GET {{baseUrl}}/usuarios/999999
+### 7. Consultar perfil autenticado (/auth/me): esperado 200
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{loginUsuario.response.body.access_token}}
 
-### 8. ID inválido: esperado 400
-GET {{baseUrl}}/usuarios/abc
+### 8. Ruta protegida de negocio con token válido (listar plantas): esperado 200
+GET {{baseUrl}}/plantas?page=1&limit=5
+Authorization: Bearer {{loginUsuario.response.body.access_token}}
 
-### 9. Filtro, ordenamiento y paginación: esperado 200
-# Todos los items deben tener rol user.
-# Debe devolver como máximo un item.
-GET {{baseUrl}}/usuarios?rol=user&ordenar_por=nombre&direccion=asc&pagina=1&limite=1
+### 9. Control de permisos: usuario con rol 'user' intenta listar /usuarios (solo admin): esperado 403
+GET {{baseUrl}}/usuarios?rol=user&ordenar_por=nombre&direccion=asc&pagina=1&limite=5
+Authorization: Bearer {{loginUsuario.response.body.access_token}}
 
-### 10. Página inválida: esperado 422
-GET {{baseUrl}}/usuarios?pagina=0
-
-### 11. Regla de negocio: fecha de riego futura
-# Esperado 400 con code INVALID_RIEGO_DATE.
-# Requiere que exista la planta 1 y no esté muerta.
-POST {{baseUrl}}/riegos
+### 10. Control de permisos: usuario 'user' intenta crear especie (solo admin): esperado 403
+POST {{baseUrl}}/especies
 Content-Type: application/json
+Authorization: Bearer {{loginUsuario.response.body.access_token}}
 
 {
-  "planta_id": 1,
-  "fecha_riego": "2099-01-01T12:00:00Z",
-  "cantidad_ml": 100,
-  "observaciones": "Prueba de fecha futura"
+  "nombre_comun": "Helecho",
+  "nombre_cientifico": "Nephrolepis exaltata",
+  "origen": "Tropical"
 }
 
-### 12. Paginación de plantas inválida: esperado 422
-GET {{baseUrl}}/plantas?page=0
+### 11. Renovar access token usando cookie HttpOnly (/auth/refresh): esperado 200
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
 
-### 13. Eliminar el usuario de prueba: esperado 200
-DELETE {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+{}
 
-### 14. Confirmar eliminación: esperado 404
-GET {{baseUrl}}/usuarios/{{crearUsuario.response.body.id}}
+### 12. Cerrar sesión (/auth/logout): esperado 200 (revoca refresh token y limpia cookie)
+POST {{baseUrl}}/auth/logout
+Content-Type: application/json
+
+{}
+
+### 13. Intentar renovar después de logout: esperado 401
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{}
