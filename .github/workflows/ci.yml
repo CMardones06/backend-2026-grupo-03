@@ -1,0 +1,48 @@
+﻿name: CI - Calidad y pruebas
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - feature/calidad-testing-devops
+  pull_request:
+    branches:
+      - main
+      - develop
+
+jobs:
+  quality-and-tests:
+    name: Calidad, pruebas y build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar formato
+        run: npx prettier --check "src/**/*.ts" "test/**/*.ts"
+
+      - name: Ejecutar linter
+        run: npm run lint
+
+      - name: Ejecutar pruebas unitarias con cobertura
+        run: npx jest --config ./jest.config.ts --runInBand --coverage --coverageReporters=text
+
+      - name: Ejecutar pruebas de integración
+        run: npm run test:integration
+
+      - name: Ejecutar pruebas E2E
+        run: npm run test:e2e -- --runInBand
+
+      - name: Compilar aplicación
+        run: npm run build
