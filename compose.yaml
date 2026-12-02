@@ -1,0 +1,34 @@
+﻿
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: backend-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DB_DATABASE: /app/data/database.sqlite
+      CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+    volumes:
+      - ./data:/app/data
+
+  sqlite-web:
+    image: ghcr.io/coleifer/sqlite-web:latest
+    container_name: backend-sqlite-web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8081:8080"
+    volumes:
+      - ./data:/data
+    command:
+      - database.sqlite
+      - --read-only

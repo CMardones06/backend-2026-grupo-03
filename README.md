@@ -222,6 +222,30 @@ npm run start:dev
 
 Las migraciones crean el esquema de la base de datos automáticamente al iniciar si `migrationsRun` está activo, o mediante `npm run migration:run`. El seed reinicia las tablas de ejemplo y carga dos usuarios iniciales (uno con rol `admin` y otro con rol `user`), dos especies, dos plantas y dos registros de riego.
 
+## Despliegue local con Docker
+
+Se requiere Docker Desktop con Docker Compose. Crea el archivo `.env` a partir de `.env.example` y configura un `JWT_SECRET` propio, aleatorio y seguro. No subas `.env` al repositorio.
+
+### Comandos
+
+Desde la raíz del proyecto:
+
+```powershell
+# Construir la imagen
+docker compose build
+
+# Iniciar la API y el visor SQLite
+docker compose up -d
+
+# Consultar el estado
+docker compose ps
+
+# Consultar los logs de la API
+docker compose logs -f api
+
+# Detener los servicios
+docker compose down
+
 ## Seguridad, autenticación y autorización
 
 - **Hashing de contraseñas:** Todas las claves se almacenan utilizando `Argon2id` y nunca se exponen en respuestas ni logs.
@@ -328,12 +352,68 @@ Swagger incluye soporte de autenticación Bearer (`Authorize`) y documenta todas
 
 ## Pruebas automatizadas y manuales
 
-Para ejecutar la suite automatizada:
+El proyecto incluye pruebas unitarias, de integración y end-to-end (E2E).
+
+### Pruebas unitarias y cobertura
+
+Para ejecutar las pruebas unitarias con cobertura:
 
 ```powershell
-npm test
-npm run test:e2e
+npx jest --config .\jest.config.ts --runInBand --coverage --coverageReporters=text
 ```
+
+Se exige una cobertura global mínima del 85 % en las siguientes métricas:
+
+- Statements: 85 %.
+- Branches: 85 %.
+- Functions: 85 %.
+- Lines: 85 %.
+
+### Pruebas de integración
+
+```powershell
+npm run test:integration
+```
+
+Utilizan SQLite real en una base de datos temporal, migraciones y repositorios reales para verificar la persistencia y las relaciones entre entidades.
+
+### Pruebas end-to-end (E2E)
+
+```powershell
+npm run test:e2e -- --runInBand
+```
+
+Prueban la API mediante HTTP real, incluyendo:
+
+- Inicio de sesión, acceso a rutas protegidas y cierre de sesión.
+- Revocación de refresh tokens.
+- Recuperación y restablecimiento de contraseña, rechazo de reutilización e invalidación de sesiones anteriores.
+- Restricciones de acceso: respuestas 401 para solicitudes sin autenticación y 403 para usuarios sin permisos.
+- Operaciones administrativas autorizadas.
+
+### Calidad y compilación
+
+```powershell
+npm run lint
+npx prettier --check "src/**/*.ts" "test/**/*.ts"
+npm run build
+```
+
+### Integración continua (CI)
+
+El workflow `.github/workflows/ci.yml` ejecuta automáticamente:
+
+1. Instalación reproducible de dependencias mediante `npm ci`.
+2. Verificación de formato con Prettier.
+3. Análisis estático con Oxlint.
+4. Pruebas unitarias con cobertura.
+5. Pruebas de integración.
+6. Pruebas E2E.
+7. Compilación de la aplicación.
+
+El workflow se ejecuta ante los eventos y ramas configurados en GitHub Actions. La ejecución remota debe verificarse una vez publicados los cambios.
+
+### Verificaciones manuales
 
 Las solicitudes manuales de verificación se encuentran en:
 
