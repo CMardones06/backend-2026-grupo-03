@@ -1,8 +1,6 @@
-﻿import { Module, OnModuleInit } from '@nestjs/common';
-import { TypeOrmModule, InjectRepository } from '@nestjs/typeorm';
+﻿import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
-import { Repository } from 'typeorm';
-import * as argon2 from 'argon2';
 
 import { Especie } from './schemas/entities/especie.entity';
 import { Planta } from './schemas/entities/planta.entity';
@@ -98,28 +96,4 @@ import { AddAuthAndTokens1793567800000 } from './migrations/1793567800000-AddAut
     RolesGuard,
   ],
 })
-export class AppModule implements OnModuleInit {
-  constructor(
-    @InjectRepository(Usuario)
-    private readonly usuarioRepo: Repository<Usuario>,
-  ) {}
-
-  async onModuleInit() {
-    const adminEmail = 'maria@example.com';
-    const existeAdmin = await this.usuarioRepo.findOneBy({ email: adminEmail });
-
-    if (!existeAdmin) {
-      const adminPass = process.env.SEED_ADMIN_PASSWORD || 'AdminRiego2026!';
-      const hash = await argon2.hash(adminPass, { type: argon2.argon2id });
-
-      await this.usuarioRepo.save({
-        nombre: 'Maria Paz',
-        email: adminEmail,
-        password_hash: hash,
-        rol: 'admin',
-        activo: true,
-        token_version: 1,
-      });
-    }
-  }
-}
+export class AppModule {}
